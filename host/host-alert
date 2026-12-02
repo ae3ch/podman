@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Sends an alert to ntfy. Usage: host-alert <min|low|default|high|urgent> <message>
+# /etc/host-alert.conf sets NTFY_URL (server and topic); the access token is in /etc/host-alert.token.
+set -euo pipefail
+
+priority=${1:?usage: host-alert <priority> <message>}
+shift
+message="$*"
+NTFY_URL=""
+# shellcheck source=/dev/null
+[ -f /etc/host-alert.conf ] && . /etc/host-alert.conf
+if [ -z "$NTFY_URL" ]; then
+  echo "host-alert: NTFY_URL not set in /etc/host-alert.conf: $message" >&2
+  exit 1
+fi
+
+tags=computer
+case $priority in high | urgent) tags=warning ;; esac
+for attempt in 1 2 3 4 5; do
+  if curl -fsS --max-time 15 -o /dev/null \
+    -H "Authorization: Bearer $(cat /etc/host-alert.token)" \
+    -H "Priority: $priority" -H "Tags: $tags" -H "Title: $(hostname)" \
+    --data-binary "$message" "$NTFY_URL"; then
+    exit 0
+  fi
+  sleep $((attempt * 10))
+done
+echo "host-alert: could not reach $NTFY_URL: $message" >&2
+exit 1

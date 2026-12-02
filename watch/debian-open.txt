@@ -1,0 +1,8 @@
+libseccomp TEMP-0000000-402D17 not-yet-assigned
+libseccomp TEMP-0000000-414660 not-yet-assigned
+libseccomp TEMP-0000000-43231F not-yet-assigned
+libseccomp TEMP-0000000-AE2C66 not-yet-assigned
+libseccomp TEMP-0000000-ED49F3 not-yet-assigned
+libseccomp TEMP-0000000-F88C7E not-yet-assigned
+libseccomp TEMP-0000000-FCA4C0 not-yet-assigned
+shadow CVE-2024-56433 not-yet-assigned

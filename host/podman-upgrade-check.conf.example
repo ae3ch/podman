@@ -1,0 +1,8 @@
+# /etc/podman-upgrade-check.conf
+# Users whose rootless services are migrated and restarted after a Podman upgrade.
+USERS="my-app"
+# Their units, in start order; the variable is UNITS_ and the user name with - as _.
+UNITS_my_app="my-app-db.service my-app.service my-app-proxy.service"
+# Must succeed within CHECK_TIMEOUT seconds after the restart, or the upgrade is rolled back.
+CHECK="curl -fsS --max-time 5 --resolve app.example.com:443:127.0.0.1 https://app.example.com/readyz"
+CHECK_TIMEOUT=180

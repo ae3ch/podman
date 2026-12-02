@@ -1,0 +1,6 @@
+[Unit]
+Description=Alert that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/host-alert high "%i failed on %H, see: journalctl -u %i"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart rootless Podman services after a Podman upgrade, roll back if unhealthy
+After=network-online.target
+Wants=network-online.target
+OnFailure=host-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/podman-upgrade-check
+TimeoutStartSec=30min

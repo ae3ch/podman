@@ -1,0 +1,2 @@
+# /etc/host-alert.conf; the access token (publish only) goes into /etc/host-alert.token, mode 0600.
+NTFY_URL=https://ntfy.example.com/alerts

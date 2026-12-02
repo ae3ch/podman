@@ -1,0 +1,2 @@
+// After every dpkg run: let podman-upgrade-check look for a changed podman package.
+DPkg::Post-Invoke { "if [ -d /run/systemd/system ]; then systemctl start --no-block podman-upgrade-check.service || true; fi"; };

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# After apt changed the podman package: migrate and restart the rootless services listed in
+# /etc/podman-upgrade-check.conf, run the health check, and go back to the last good version
+# when it fails. Run by podman-upgrade-check.service, which apt starts after every dpkg run
+# (99podman-upgrade-check) and a daily timer starts too.
+set -euo pipefail
+
+conf=/etc/podman-upgrade-check.conf
+state=/var/lib/podman-upgrade-check
+USERS=""
+CHECK="true"
+CHECK_TIMEOUT=180
+# shellcheck source=/dev/null
+[ -f "$conf" ] && . "$conf"
+mkdir -p "$state"
+
+host=$(hostname -f 2>/dev/null || hostname)
+alert() { /usr/local/bin/host-alert "$@" || echo "alert failed: $*" >&2; }
+installed() { dpkg-query -W -f '${Version}' podman 2>/dev/null || true; }
+
+# Units of a user: the variable UNITS_<user name with - as _>.
+units_of() {
+  local var="UNITS_${1//-/_}"
+  echo "${!var:-}"
+}
+
+restart_all() {
+  local user units
+  for user in $USERS; do
+    units=$(units_of "$user")
+    echo "restarting $user: $units"
+    # migrate stops the user's containers and moves them to the new version.
+    systemd-run --machine="$user@" --user --quiet --wait --pipe --collect podman system migrate || true
+    systemctl --machine="$user@" --user daemon-reload
+    # shellcheck disable=SC2086
+    [ -n "$units" ] && systemctl --machine="$user@" --user restart $units || true
+  done
+}
+
+healthy() {
+  local deadline=$((SECONDS + CHECK_TIMEOUT))
+  while [ $SECONDS -lt $deadline ]; do
+    if bash -c "$CHECK" >/dev/null 2>&1; then return 0; fi
+    sleep 5
+  done
+  return 1
+}
+
+# A version held back after a failed upgrade is released as soon as a newer one is published.
+if [ -f "$state/bad" ] && apt-mark showhold | grep -qx podman; then
+  bad=$(cat "$state/bad")
+  candidate=$(apt-cache policy podman | awk '/Candidate:/ { print $2 }')
+  if [ -n "$candidate" ] && dpkg --compare-versions "$candidate" gt "$bad"; then
+    apt-mark unhold podman >/dev/null
+    rm -f "$state/bad"
+    alert default "podman: $candidate is published after the failed $bad; automatic updates resume on $host"
+  fi
+fi
+
+current=$(installed)
+last_good=$(cat "$state/last-good" 2>/dev/null || true)
+if [ -z "$current" ] || [ "$current" = "$last_good" ]; then
+  exit 0
+fi
+if [ -z "$last_good" ]; then
+  # First run after installation: nothing to compare with.
+  echo "$current" > "$state/last-good"
+  exit 0
+fi
+
+echo "podman changed from $last_good to $current"
+restart_all
+if healthy; then
+  echo "$current" > "$state/last-good"
+  alert low "podman updated from $last_good to $current on $host; services healthy"
+  exit 0
+fi
+
+alert high "podman $current failed the health check on $host; rolling back to $last_good"
+echo "$current" > "$state/bad"
+if apt-get install -y -qq -o DPkg::Lock::Timeout=1800 --allow-downgrades "podman=$last_good" >/dev/null; then
+  apt-mark hold podman >/dev/null
+  restart_all
+  if healthy; then
+    alert high "podman rolled back to $last_good on $host and held there; updates resume with the next release after $current"
+    exit 0
+  fi
+fi
+alert urgent "podman rollback to $last_good FAILED on $host; services are not healthy"
+exit 1

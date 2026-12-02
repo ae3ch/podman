@@ -1,0 +1,9 @@
+Explanation: The podman package always comes from ae3ch/podman, also when Debian has a higher version.
+Package: podman
+Pin: origin "ae3ch.github.io"
+Pin-Priority: 1001
+
+Explanation: passt from trixie-backports, newer than trixie's (Podman 6 uses pasta).
+Package: passt
+Pin: release n=trixie-backports
+Pin-Priority: 500

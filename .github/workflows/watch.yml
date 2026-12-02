@@ -1,0 +1,115 @@
+name: watch
+
+# The watchdog of the automation, so that a quiet phone means "all is well" and not "the alerts
+# stopped working":
+# - ntfy itself answers (when it does not, this run fails and GitHub mails the owner);
+# - the release workflow had a successful run within two days;
+# - the health URLs in the variable HEALTH_URLS answer (a second opinion next to ntfy's host);
+# - new open CVEs in the container pieces taken from Debian (scripts/debian-open.py);
+# - GitHub disables scheduled workflows of a repository without commits for 60 days: re-enabling
+#   them through the API every run keeps them alive.
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NTFY_URL: ${{ vars.NTFY_URL }}
+      NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+      HEALTH_URLS: ${{ vars.HEALTH_URLS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Keep the scheduled workflows enabled
+        run: |
+          for workflow in release.yml watch.yml; do
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
+          done
+
+      - name: ntfy answers
+        if: env.NTFY_URL != ''
+        run: |
+          base=$(sed -E 's|^(https?://[^/]+).*|\1|' <<<"$NTFY_URL")
+          curl -fsS --max-time 15 "$base/v1/health" | grep -q '"healthy":true' \
+            || { echo "::error::ntfy at $base is not healthy: no alert can reach the phone"; exit 1; }
+
+      - name: Health URLs
+        if: env.HEALTH_URLS != ''
+        run: |
+          failed=""
+          for url in $HEALTH_URLS; do
+            ok=false
+            for _ in 1 2 3; do
+              if curl -fsS --max-time 10 -o /dev/null "$url"; then ok=true; break; fi
+              sleep 20
+            done
+            $ok || failed="$failed $url"
+          done
+          if [ -n "$failed" ]; then
+            scripts/notify.sh urgent "Not answering from GitHub's network:$failed"
+            exit 1
+          fi
+
+      - name: The release workflow runs
+        run: |
+          last=$(gh run list --workflow release.yml --status success --limit 1 --json createdAt --jq '.[0].createdAt // empty')
+          if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt $((2 * 86400)) ]; then
+            scripts/notify.sh high "The podman release workflow has had no successful run for two days (last: ${last:-never}). Security updates are not being built."
+            exit 1
+          fi
+
+      - name: The apt signing key does not expire soon
+        run: |
+          expires=$(gpg --batch --with-colons --show-keys keyring/apt/ae3ch-podman.asc | awk -F: '$1 == "pub" { print $7; exit }')
+          if [ -n "$expires" ] && [ "$expires" -lt $(( $(date +%s) + 60 * 86400 )) ]; then
+            scripts/notify.sh high "The apt signing key of ae3ch/podman expires on $(date -u -d "@$expires" +%F): extend it (gpg --quick-set-expire), update keyring/apt and the host keyrings."
+            exit 1
+          fi
+
+      - name: Open CVEs in Debian's container pieces
+        # Once a day is enough: the tracker is about 90 MB.
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != workflow_dispatch ] && [ "$(date -u +%H)" != 06 ]; then
+            echo "only at 06 UTC"; exit 0
+          fi
+          python3 -I scripts/debian-open.py > "$RUNNER_TEMP/open.txt"
+          new=$(comm -13 watch/debian-open.txt "$RUNNER_TEMP/open.txt")
+          fixed=$(comm -23 watch/debian-open.txt "$RUNNER_TEMP/open.txt")
+          if [ -n "$new" ] || [ -n "$fixed" ]; then
+            cp "$RUNNER_TEMP/open.txt" watch/debian-open.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "Debian tracker: open CVEs in the container pieces changed" watch/debian-open.txt
+            git push -q origin HEAD:main
+          fi
+          if [ -n "$new" ]; then
+            scripts/notify.sh high "New open CVEs in Debian 13 container pieces (not built here, no Debian fix yet): $(tr '\n' ';' <<<"$new") https://security-tracker.debian.org/tracker/"
+          fi
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          scripts/notify.sh high "The watch workflow failed: $RUN"

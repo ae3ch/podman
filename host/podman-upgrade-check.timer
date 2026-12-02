@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily run of podman-upgrade-check (releases a held version once a newer one exists)
+
+[Timer]
+OnCalendar=*-*-* 05:15
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

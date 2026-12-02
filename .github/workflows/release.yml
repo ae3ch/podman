@@ -1,0 +1,235 @@
+name: release
+
+# Every six hours: look for new stable upstream releases, and when there is one (or the build
+# changed on main), verify the signed tags, build, test in a fresh Debian 13 VM, and only then
+# sign and publish to the apt repository on GitHub Pages. Any failure sends an alert and
+# publishes nothing.
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  push:
+    branches: [main]
+    paths: [versions.env, scripts/**, tests/**, keyring/**, .github/workflows/release.yml]
+  workflow_dispatch:
+    inputs:
+      allow_major:
+        description: Take a new major version of an upstream component
+        type: boolean
+        default: false
+      force:
+        description: Build and test even when nothing changed (publishes only an unpublished version)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      published: ${{ steps.plan.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: New upstream releases
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NTFY_URL: ${{ vars.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          ALLOW_MAJOR: ${{ inputs.allow_major }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          args=()
+          [ "$ALLOW_MAJOR" = true ] && args+=(--allow-major)
+          result=$(scripts/upstream.sh "${args[@]}")
+          echo "$result"
+          if grep -q '^major:' <<<"$result" && [ -n "$NTFY_URL" ]; then
+            scripts/notify.sh default "New major version upstream, not taken automatically: $(grep '^major:' <<<"$result" | tr '\n' ' '). Run the release workflow with allow_major after checking the release notes."
+          fi
+          build=false
+          if grep -qx changed <<<"$result"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "Upstream: $(grep '^update:' <<<"$result" | sed 's/^update: //' | paste -sd ',' - | sed 's/,/, /g')" versions.env
+            git push -q origin HEAD:main
+            build=true
+          fi
+          [ "${{ github.event_name }}" = push ] && build=true
+          [ "$FORCE" = true ] && build=true
+          . versions.env
+          version="${PODMAN_TAG#v}-${REVISION}"
+          published=false
+          if curl -fsS "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dists/trixie/main/binary-amd64/Packages" 2>/dev/null \
+              | grep -qx "Version: $version"; then
+            published=true
+          fi
+          # A scheduled run with nothing new and the version already out has nothing to do.
+          if [ "$build" = false ] && [ "$published" = false ]; then build=true; fi
+          {
+            echo "build=$build"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "version=$version"
+            echo "published=$published"
+          } >> "$GITHUB_OUTPUT"
+          echo "version $version, build $build, already published $published"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - name: Fetch the sources and verify their signed tags
+        run: scripts/fetch-sources.sh "$RUNNER_TEMP/src"
+      - name: Build in Debian 13
+        run: scripts/build-in-container.sh "$RUNNER_TEMP/src" "$RUNNER_TEMP/out"
+      - name: Checksum before anything runs the package
+        run: |
+          cd "$RUNNER_TEMP/out"
+          sha256sum ./*.deb | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-amd64
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 30
+
+  test:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-amd64
+          path: ${{ runner.temp }}/pkg
+      - name: QEMU with KVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: The published release before this one, for the upgrade test
+        id: previous
+        run: |
+          set -euo pipefail
+          base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          file=$(curl -fsS "$base/dists/trixie/main/binary-amd64/Packages" 2>/dev/null \
+            | awk '/^Version:/ { v = $2 } /^Filename:/ { print v, $2 }' | sort -V -r | head -1 | cut -d' ' -f2 || true)
+          if [ -n "$file" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/previous.deb" "$base/$file"
+            echo "path=$RUNNER_TEMP/previous.deb" >> "$GITHUB_OUTPUT"
+            echo "upgrade test from $file"
+          fi
+      - name: Test in a fresh Debian 13 VM
+        run: tests/vm.sh "$RUNNER_TEMP"/pkg/podman_*_amd64.deb ${{ steps.previous.outputs.path }}
+
+  publish:
+    needs: [plan, build, test]
+    if: needs.plan.outputs.published == 'false' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    outputs:
+      done: ${{ steps.key.outputs.ready }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-amd64
+          path: ${{ runner.temp }}/pkg
+      - name: The package is the one the build checksummed
+        run: cd "$RUNNER_TEMP/pkg" && sha256sum -c SHA256SUMS
+      - name: Signing key
+        id: key
+        env:
+          APT_SIGNING_KEY_PRIVATE: ${{ secrets.APT_SIGNING_KEY_PRIVATE }}
+          NTFY_URL: ${{ vars.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APT_SIGNING_KEY_PRIVATE" ] || [ ! -f keyring/apt/ae3ch-podman.asc ]; then
+            scripts/notify.sh default "podman: tested, but not published: the apt signing key is not set up yet (README, Secrets)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sudo apt-get install -y -qq apt-utils >/dev/null
+          gpg --batch --quiet --import <<<"$APT_SIGNING_KEY_PRIVATE"
+          fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/ { print $10; exit }')
+          want=$(gpg --batch --with-colons --show-keys keyring/apt/ae3ch-podman.asc | awk -F: '/^fpr/ { print $10; exit }')
+          [ "$fpr" = "$want" ] || { echo "the secret key is not keyring/apt/ae3ch-podman.asc" >&2; exit 1; }
+          echo "APT_SIGNING_KEY=$fpr" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.key.outputs.ready == 'true'
+        with:
+          subject-path: ${{ runner.temp }}/pkg/*.deb
+      - name: Publish to gh-pages
+        if: steps.key.outputs.ready == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin gh-pages:gh-pages 2>/dev/null || true
+          if git show-ref -q refs/heads/gh-pages; then
+            git worktree add -q "$RUNNER_TEMP/site" gh-pages
+          else
+            git worktree add -q --orphan -b gh-pages "$RUNNER_TEMP/site"
+          fi
+          scripts/publish-apt.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP"/pkg/*.deb
+          cd "$RUNNER_TEMP/site"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "podman $VERSION"
+          git push -q origin gh-pages
+
+  notify:
+    needs: [plan, build, test, publish]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Alert
+        env:
+          NTFY_URL: ${{ vars.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          PUBLISHED: ${{ needs.publish.outputs.done }}
+        run: |
+          set -euo pipefail
+          version=${VERSION:-unknown}
+          if [ "$FAILED" = true ]; then
+            scripts/notify.sh high "podman $version: release run FAILED, nothing published. $RUN"
+            exit 1
+          elif [ "$PUBLISHED" = true ]; then
+            scripts/notify.sh low "podman $version published; the hosts install it tonight. $RUN"
+          fi
