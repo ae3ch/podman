@@ -25,6 +25,8 @@ Suites: trixie
 Components: main
 Signed-By: /usr/share/keyrings/ae3ch-podman.asc
 SRC
+# Backports, unless the host has them already.
+if ! apt-cache policy | grep 'n=trixie-backports' >/dev/null; then
 cat > /etc/apt/sources.list.d/backports.sources <<'SRC'
 Types: deb
 URIs: http://deb.debian.org/debian
@@ -32,6 +34,7 @@ Suites: trixie-backports
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 SRC
+fi
 install -m 0644 "$here/podman.pref" /etc/apt/preferences.d/podman.pref
 install -m 0644 "$here/20auto-upgrades" /etc/apt/apt.conf.d/20auto-upgrades
 install -m 0644 "$here/52podman-unattended" /etc/apt/apt.conf.d/52podman-unattended
@@ -47,7 +50,7 @@ systemctl daemon-reload
 systemctl enable --now podman-upgrade-check.timer apt-daily.timer apt-daily-upgrade.timer
 
 apt-get update -qq
-apt-get install -y -qq podman dbus-user-session uidmap >/dev/null
+apt-get install -y -qq podman passt dbus-user-session uidmap >/dev/null
 podman --version
 /usr/local/sbin/podman-upgrade-check
 /usr/local/bin/host-alert low "$(hostname): podman $(dpkg-query -W -f '${Version}' podman) installed from ae3ch/podman; automatic updates on"
