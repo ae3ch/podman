@@ -1,0 +1,24 @@
+Package: podman
+Architecture: amd64
+Version: 6.2.1-2
+Priority: optional
+Section: admin
+Maintainer: ae3ch <podman@ae3.ch>
+Installed-Size: 103852
+Provides: netavark (= 2.1.0), aardvark-dns (= 2.1.0), crun (= 1.31), golang-github-containers-common (= 0.70.0), container-network-stack (= 2)
+Depends: libc6 (>= 2.39), libcap2 (>= 1:2.10), libgcc-s1 (>= 4.2), libjson-c5 (>= 0.15), libseccomp2 (>= 2.6.0), libsqlite3-0 (>= 3.12.0), libsystemd0 (>= 246), conmon (>= 2.1.7), passt, catatonit, uidmap, nftables
+Recommends: dbus-user-session, ca-certificates
+Conflicts: netavark, aardvark-dns, crun, golang-github-containers-common, podman-remote, runc
+Replaces: netavark, aardvark-dns, crun, golang-github-containers-common, podman-remote, podman, containers-storage, golang-github-containers-image
+Filename: pool/main/p/podman/podman_6.2.1-2_amd64.deb
+Size: 39545872
+MD5sum: a28baebd4c2ad885c40633a540047c6c
+SHA1: 0b6a0df9498e154c4a51b9c553cf4b55a5b06a0f
+SHA256: 61300ed159df8849aee514031146cc946c8e5b6e0aa911644c8cb7dd85de854d
+SHA512: 70d84d5ec05c73e0510b9eac62b44be284a675ba0e5d7d3ca5f2cb7176f8436f5f77f837472bfda10c3b96f159c30219be2ea17e57c36f8cd46d1776c189196f
+Homepage: https://github.com/ae3ch/podman
+Description: Podman 6.2.1 with netavark, aardvark-dns and crun, built from signed upstream tags
+ Podman 6.2.1, netavark 2.1.0, aardvark-dns 2.1.0, crun 1.31 and the
+ containers-common configuration v0.70.0, built for Debian 13 from release tags signed by their
+ maintainers. Replaces Debian's podman, netavark, aardvark-dns, crun and golang-github-containers-common.
+

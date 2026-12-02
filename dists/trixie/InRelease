@@ -1,0 +1,42 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64 arm64
+Codename: trixie
+Components: main
+Date: Wed, 02 Dec 2026 14:35:49 +0000
+Description: Podman for Debian 13, built from signed upstream tags
+Label: ae3ch-podman
+Origin: ae3ch-podman
+Suite: trixie
+MD5Sum:
+ 93699ce93bd5d66e716f455cf07bb3b8              221 Release
+ e60769a30f89a2c50453b43c3acc0100             1567 main/binary-amd64/Packages
+ 2ec598256d89fc27df2e51b3532e7725              817 main/binary-amd64/Packages.gz
+ d41d8cd98f00b204e9800998ecf8427e                0 main/binary-arm64/Packages
+ 4a4dd3598707603b3f76a2378a4504aa               20 main/binary-arm64/Packages.gz
+SHA1:
+ 2b31549ce376e8697ce3261d6e1f03a72fecb3c7              221 Release
+ b116c48e2be57dc27ff859f52fca05a06b491a7e             1567 main/binary-amd64/Packages
+ 289e75e85cda532973f85c66a8261c60e10d9a50              817 main/binary-amd64/Packages.gz
+ da39a3ee5e6b4b0d3255bfef95601890afd80709                0 main/binary-arm64/Packages
+ a0fddd5458378c1bf3c10dd2f5c060d1347741ed               20 main/binary-arm64/Packages.gz
+SHA256:
+ a9022d27a52efe2b4d8888425078441ae580c9ec0fcd9d55134bd56e5c53f5e9              221 Release
+ c7ee7a46af5a14326bce52630d8a8927a2f29f24a9f6445462a9c746f8db8217             1567 main/binary-amd64/Packages
+ f1253fdf03a34be18ec9c4412e939cc5703425e7708364fa5d6c3327954cebcd              817 main/binary-amd64/Packages.gz
+ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855                0 main/binary-arm64/Packages
+ f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec               20 main/binary-arm64/Packages.gz
+SHA512:
+ 32447cc616811694454b5de26c649dbec9858b6859a51ace7a347a826b5f04287715e6c729fdba8470fa5a0e2f77b8245ce12a14a85be98aab6f298b4255d50f              221 Release
+ 7fd2db7ef3d124dcce9564c40bc2c50b74689ae37d3162d097461d3bddf4a843ac60978265a1d318c6c3426009754dea2ddfffa185857876f24b49295e82252e             1567 main/binary-amd64/Packages
+ a004ab0fabf8f85e7efc558eb68521cb2c102bc9f6d7d8a3eae26beb0c054a65bdc64ce41de0fc312ecfbb6800fc89cb3cca72aa2554ac82f5fc6a8faf7cf9eb              817 main/binary-amd64/Packages.gz
+ cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e                0 main/binary-arm64/Packages
+ 1b46b9b08d5b338be9d732a1724795b2eab63daffde377218727c90857b79fe6a47bceed495117fcde60f7339812ef75ef4c69f82dd79fb69b6cbf8006b521f2               20 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQRQQmWoZxPN18cSh9cVvRIbsYSXLAUCaxAsxQAKCRAVvRIbsYSX
+LAlIAP95Wm+161OlK9O4ChQA60c1C3uRoqmxaW0xCFAZeFhHIAEA3nGkLVqyBLi2
+Y7e8FAM9qQZTK5nv5lcV/SpmUW9WoQY=
+=Vln1
+-----END PGP SIGNATURE-----

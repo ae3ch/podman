@@ -1,0 +1,13 @@
+[
+  {
+    "version": "6.2.1-2",
+    "date": "2026-12-02",
+    "components": {
+      "podman": "v6.2.1",
+      "netavark": "v2.1.0",
+      "aardvark-dns": "v2.1.0",
+      "crun": "1.31",
+      "containers-common": "v0.70.0"
+    }
+  }
+]
