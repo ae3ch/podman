@@ -13,7 +13,6 @@ keep=${KEEP:-5}
 suite=trixie
 pool="$site/pool/main/p/podman"
 mkdir -p "$pool"
-cp "$(dirname "$0")/../pages/index.html" "$site/index.html"
 
 for deb in "$@"; do
   cp "$deb" "$pool/"

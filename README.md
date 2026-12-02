@@ -32,8 +32,10 @@ It replaces Debian's `podman`, `netavark`, `aardvark-dns`, `crun` and
    with DNS, Quadlet with the keys of the production files (`Memory=`, `Notify=healthy`, secrets,
    `UserNS=auto`), socket activation, the signature policy (signed accepted, unsigned and moved
    tags rejected), and everything again after a reboot.
-5. Only then: build provenance attestation, signed apt indexes, push to `gh-pages`. The last five
-   versions stay in the repository, so a host can go back.
+5. Only then: build provenance attestation, a GitHub release tagged with the exact package version
+   (`6.2.1-2`), signed apt indexes, push to `gh-pages`. The last five versions stay in the apt
+   repository, so a host can go back; the [start page](https://ae3ch.github.io/podman/) lists every
+   version with the day it was published (`versions.json`, written by `scripts/render-site.py`).
 
 Any failure publishes nothing and sends an alert.
 

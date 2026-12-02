@@ -75,8 +75,9 @@ jobs:
           . versions.env
           version="${PODMAN_TAG#v}-${REVISION}"
           published=false
-          if curl -fsS "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dists/trixie/main/binary-amd64/Packages" 2>/dev/null \
-              | grep -qx "Version: $version"; then
+          # From the branch, not from Pages: an unreachable site must not look like an unpublished version.
+          git fetch -q --depth 1 origin gh-pages
+          if git show FETCH_HEAD:dists/trixie/main/binary-amd64/Packages 2>/dev/null | grep -x "Version: $version" >/dev/null; then
             published=true
           fi
           # A scheduled run with nothing new and the version already out has nothing to do.
@@ -190,10 +191,12 @@ jobs:
         if: steps.key.outputs.ready == 'true'
         with:
           subject-path: ${{ runner.temp }}/pkg/*.deb
-      - name: Publish to gh-pages
+      - name: Publish to gh-pages and as a GitHub release
         if: steps.key.outputs.ready == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
         run: |
           set -euo pipefail
           git fetch -q origin gh-pages:gh-pages 2>/dev/null || true
@@ -203,6 +206,12 @@ jobs:
             git worktree add -q --orphan -b gh-pages "$RUNNER_TEMP/site"
           fi
           scripts/publish-apt.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP"/pkg/*.deb
+          scripts/render-site.py "$RUNNER_TEMP/site" "$VERSION" "$RUNNER_TEMP/pkg/components-amd64.txt" "$RUNNER_TEMP/notes.md"
+          # The release first: if the push below fails, the version counts as unpublished and the next
+          # run replaces what a failed one left here.
+          if gh release view "$VERSION" >/dev/null 2>&1; then gh release delete "$VERSION" --yes --cleanup-tag; fi
+          gh release create "$VERSION" --target "$SHA" --title "Podman $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest \
+            "$RUNNER_TEMP"/pkg/*.deb "$RUNNER_TEMP/pkg/SHA256SUMS" "$RUNNER_TEMP"/pkg/sources/*.tar.gz
           cd "$RUNNER_TEMP/site"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
