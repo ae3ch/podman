@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podman for Debian 13</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 16px/1.6 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; }
+h1 { line-height: 1.2; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid #8886; border-radius: 8px; font-size: 14px; }
+code { overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
+</style>
+</head>
+<body>
+<h1>Podman for Debian 13</h1>
+<p>A signed apt repository with current Podman, netavark, aardvark-dns and crun for Debian 13 (trixie, amd64),
+built from signed upstream release tags and tested in a fresh Debian 13 VM before each release.</p>
+<h2>Add the repository</h2>
+<pre><code>sudo curl -fsSL -o /usr/share/keyrings/ae3ch-podman.asc \
+  https://ae3ch.github.io/podman/ae3ch-podman.asc
+
+sudo tee /etc/apt/sources.list.d/ae3ch-podman.sources &lt;&lt;'EOF'
+Types: deb
+URIs: https://ae3ch.github.io/podman
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/ae3ch-podman.asc
+EOF
+
+sudo apt update &amp;&amp; sudo apt install podman</code></pre>
+<p>Fingerprint of the signing key:<br><code>5042 65A8 6713 CDD7 C712 87D7 15BD 121B B184 972C</code></p>
+<p>The releases are tested with <code>passt</code> from <code>trixie-backports</code>. The complete host setup, with
+that pin, automatic updates and rollback, is in the
+<a href="https://github.com/ae3ch/podman#on-a-host">README</a>.</p>
+<h2>More</h2>
+<ul>
+<li><a href="https://github.com/ae3ch/podman">Build scripts, tests and workflows</a></li>
+<li><a href="dists/trixie/main/binary-amd64/Packages">Published versions</a></li>
+<li><a href="https://github.com/ae3ch/podman/tree/gh-pages/sources">Source of crun</a> (GPL-2.0-or-later)</li>
+</ul>
+</body>
+</html>
