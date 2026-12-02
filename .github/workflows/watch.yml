@@ -6,6 +6,7 @@ name: watch
 # - the release workflow had a successful run within two days;
 # - the health URLs in the variable HEALTH_URLS answer (a second opinion next to ntfy's host);
 # - new open CVEs in the container pieces taken from Debian (scripts/debian-open.py);
+# - started by hand, it sends a test alert;
 # - GitHub disables scheduled workflows of a repository without commits for 60 days: re-enabling
 #   them through the API every run keeps them alive.
 
@@ -50,6 +51,10 @@ jobs:
           base=$(sed -E 's|^(https?://[^/]+).*|\1|' <<<"$NTFY_URL")
           curl -fsS --max-time 15 "$base/v1/health" | grep -q '"healthy":true' \
             || { echo "::error::ntfy at $base is not healthy: no alert can reach the phone"; exit 1; }
+
+      - name: Test alert
+        if: github.event_name == 'workflow_dispatch'
+        run: scripts/notify.sh default "Test: alerts from GitHub work."
 
       - name: Health URLs
         if: env.HEALTH_URLS != ''
