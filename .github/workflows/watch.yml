@@ -54,7 +54,8 @@ jobs:
 
       - name: Test alert
         if: github.event_name == 'workflow_dispatch'
-        run: scripts/notify.sh default "Test: alerts from GitHub work."
+        run: |
+          scripts/notify.sh default "Test: alerts from GitHub work."
 
       - name: Health URLs
         if: env.HEALTH_URLS != ''
