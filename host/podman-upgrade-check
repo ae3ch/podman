@@ -4,6 +4,8 @@
 # when it fails. Run by podman-upgrade-check.service, which apt starts after every dpkg run
 # (99podman-upgrade-check) and a daily timer starts too.
 set -euo pipefail
+# Nobody answers questions here: apt keeps changed configuration files.
+export DEBIAN_FRONTEND=noninteractive
 
 conf=/etc/podman-upgrade-check.conf
 state=/var/lib/podman-upgrade-check
@@ -78,7 +80,7 @@ fi
 
 alert high "podman $current failed the health check on $host; rolling back to $last_good"
 echo "$current" > "$state/bad"
-if apt-get install -y -qq -o DPkg::Lock::Timeout=1800 --allow-downgrades "podman=$last_good" >/dev/null; then
+if apt-get install -y -qq -o DPkg::Lock::Timeout=1800 -o Dpkg::Options::=--force-confold --allow-downgrades "podman=$last_good" >/dev/null; then
   apt-mark hold podman >/dev/null
   restart_all
   if healthy; then
