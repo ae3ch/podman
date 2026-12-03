@@ -64,7 +64,7 @@ vm 'cloud-init status --wait >/dev/null || true; mkdir -p /var/tmp/t/tests /var/
 scp -q -P "$port" -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   "$root/versions.env" debian@127.0.0.1:/var/tmp/t/
 scp -q -P "$port" -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-  "$root/host/podman.pref" debian@127.0.0.1:/var/tmp/t/host/
+  "$root/host/podman.pref" "$root/host/podman-upgrade-check" debian@127.0.0.1:/var/tmp/t/host/
 scp -q -P "$port" -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   "$root/tests/in-vm.sh" "$root/tests/debug-in-vm.sh" debian@127.0.0.1:/var/tmp/t/tests/
 scp -q -P "$port" -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \

@@ -31,11 +31,16 @@ restart_all() {
   for user in $USERS; do
     units=$(units_of "$user")
     echo "restarting $user: $units"
-    # migrate stops the user's containers and moves them to the new version.
+    # shellcheck disable=SC2086
+    [ -n "$units" ] && systemctl --machine="$user@" --user stop $units || true
+    # migrate stops the user's other containers and moves them to the new version.
     systemd-run --machine="$user@" --user --quiet --wait --pipe --collect podman system migrate || true
+    # It also makes a new network namespace, but a DNS server of the old one can stay behind. Podman
+    # would go on using it, and the containers would not find each other by name.
+    pkill -u "$user" -x aardvark-dns || true
     systemctl --machine="$user@" --user daemon-reload
     # shellcheck disable=SC2086
-    [ -n "$units" ] && systemctl --machine="$user@" --user restart $units || true
+    [ -n "$units" ] && systemctl --machine="$user@" --user start $units || true
   done
 }
 

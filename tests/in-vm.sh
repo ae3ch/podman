@@ -219,6 +219,29 @@ EOF
   wait_for "socket activation" 30 socket_answers
 }
 
+# The script that restarts the services after an upgrade on the hosts. The check needs DNS between two
+# containers: after podman system migrate an old aardvark-dns once stayed behind and broke it.
+check_upgrade_script() {
+  step "podman-upgrade-check restarts the services, and they find each other by name"
+  install -m 0755 "$here/../host/podman-upgrade-check" /usr/local/sbin/podman-upgrade-check
+  printf '#!/bin/sh\necho "alert: $*"\n' > /usr/local/bin/host-alert
+  chmod 0755 /usr/local/bin/host-alert
+  cat > /etc/podman-upgrade-check.conf <<EOF
+USERS="$user"
+UNITS_$user="t-app.service"
+CHECK="systemd-run --machine=$user@ --user --quiet --wait --collect podman run --rm --network t-net $ALPINE wget -q -T 5 -O /dev/null http://t-app:8080/"
+CHECK_TIMEOUT=60
+EOF
+  local run
+  for run in 1 2; do
+    mkdir -p /var/lib/podman-upgrade-check
+    echo 0-0 > /var/lib/podman-upgrade-check/last-good
+    /usr/local/sbin/podman-upgrade-check || fail "podman-upgrade-check, run $run"
+    [ "$(cat /var/lib/podman-upgrade-check/last-good)" = "$(dpkg-query -W -f '${Version}' podman)" ] || fail "the version was not accepted, run $run"
+  done
+  rm /etc/podman-upgrade-check.conf /usr/local/bin/host-alert /usr/local/sbin/podman-upgrade-check
+}
+
 check_signatures() {
   step "signature policy: signed image accepted, unsigned and moved tags rejected"
   local arch
@@ -298,6 +321,7 @@ case ${1:-} in
     check_upgrade_kept_data
     check_networks
     check_quadlet
+    check_upgrade_script
     check_signatures
     ;;
   after-reboot)
